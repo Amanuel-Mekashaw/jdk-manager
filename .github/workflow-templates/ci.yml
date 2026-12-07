@@ -1,5 +1,5 @@
 # DORMANT / STALE WORKFLOW (0 GitHub Actions credits used)
-# To enable CI, rename this file to: .github/workflows/ci.yml
+# To enable CI, move/copy this file to: .github/workflows/ci.yml
 
 name: CI
 

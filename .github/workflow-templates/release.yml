@@ -1,5 +1,5 @@
 # DORMANT / STALE WORKFLOW (0 GitHub Actions credits used)
-# To enable automated releases & Scoop updates, rename this file to: .github/workflows/release.yml
+# To enable automated releases & Scoop updates, move/copy this file to: .github/workflows/release.yml
 # Add a SCOOP_BUCKET_TOKEN secret in repository settings so GoReleaser can push to Amanuel-Mekashaw/scoop-bucket.
 
 name: Release

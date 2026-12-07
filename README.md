@@ -143,4 +143,4 @@ Run `jdkm doctor` if `java --version` does not match `jdkm current`:
 
 ## GitHub Actions (Dormant by Default)
 
-Workflow templates live in `.github/workflows/ci.yml.disabled` and `.github/workflows/release.yml.disabled` so they consume **zero** GitHub Actions minutes until you are ready. Remove the `.disabled` suffix to activate CI or tag-based GoReleaser releases.
+Workflow templates live in `.github/workflow-templates/ci.yml` and `.github/workflow-templates/release.yml` so they consume **zero** GitHub Actions minutes until you are ready. Move or copy them into `.github/workflows/` to activate CI or tag-based GoReleaser releases.
