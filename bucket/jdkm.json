@@ -6,11 +6,11 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_windows_amd64.zip",
-      "hash": "REPLACE_WITH_SHA256"
+      "hash": "8f525be00d891a6fd91ece0a836e31a5e873074bb583410b10f178989bc4eedf"
     },
     "arm64": {
       "url": "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_windows_arm64.zip",
-      "hash": "REPLACE_WITH_SHA256"
+      "hash": "807c50d4f4f14829c47f4796fde0369fc942d913f91d7bc62ad41fcdf24869b7"
     }
   },
   "bin": "jdkm.exe",
