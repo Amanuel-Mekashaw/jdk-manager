@@ -53,36 +53,58 @@ scoop install https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/mai
 
 ### Download from the Releases Page
 
-1. Open the [GitHub Releases](https://github.com/Amanuel-Mekashaw/jdk-manager/releases) page (latest release: [`v0.1.0`](https://github.com/Amanuel-Mekashaw/jdk-manager/releases/tag/v0.1.0)) and download the archive for your OS and architecture:
+Open [GitHub Releases](https://github.com/Amanuel-Mekashaw/jdk-manager/releases) (latest: [`v0.1.0`](https://github.com/Amanuel-Mekashaw/jdk-manager/releases/tag/v0.1.0)) and download the archive for your OS and architecture:
 
-   | Platform | Archive |
-   |---|---|
-   | Windows (`x64`) | `jdkm_<version>_windows_amd64.zip` |
-   | Windows (`arm64`) | `jdkm_<version>_windows_arm64.zip` |
-   | Linux (`x64`) | `jdkm_<version>_linux_amd64.tar.gz` |
-   | Linux (`arm64`) | `jdkm_<version>_linux_arm64.tar.gz` |
-   | macOS (`Intel / x64`) | `jdkm_<version>_darwin_amd64.tar.gz` |
-   | macOS (`Apple Silicon / arm64`) | `jdkm_<version>_darwin_arm64.tar.gz` |
+| Platform | Archive |
+|---|---|
+| Windows (`x64`) | `jdkm_0.1.0_windows_amd64.zip` |
+| Windows (`arm64`) | `jdkm_0.1.0_windows_arm64.zip` |
+| Linux (`x64`) | `jdkm_0.1.0_linux_amd64.tar.gz` |
+| Linux (`arm64`) | `jdkm_0.1.0_linux_arm64.tar.gz` |
+| macOS (`Intel / x64`) | `jdkm_0.1.0_darwin_amd64.tar.gz` |
+| macOS (`Apple Silicon / arm64`) | `jdkm_0.1.0_darwin_arm64.tar.gz` |
 
-2. *(Optional)* Verify the download against `checksums.txt` from the same release:
-   - **Windows (PowerShell)**:
-     ```powershell
-     Get-FileHash jdkm_0.1.0_windows_amd64.zip -Algorithm SHA256
-     ```
-   - **Linux / macOS**:
-     ```sh
-     sha256sum -c checksums.txt --ignore-missing   # or: shasum -a 256 jdkm_0.1.0_*.tar.gz
-     ```
-3. Extract the binary (`jdkm.exe` on Windows, `jdkm` on Linux/macOS) into a folder on your `PATH` (for example `%LOCALAPPDATA%\jdkm\bin` on Windows or `~/.local/bin` on Linux/macOS):
-   - **Windows (PowerShell)**:
-     ```powershell
-     Expand-Archive jdkm_0.1.0_windows_amd64.zip -DestinationPath "$env:LOCALAPPDATA\jdkm\bin"
-     ```
-   - **Linux / macOS**:
-     ```sh
-     mkdir -p ~/.local/bin && tar -xzf jdkm_0.1.0_linux_amd64.tar.gz -C ~/.local/bin
-     ```
-4. Run `jdkm setup` and open a new terminal.
+#### Windows Binary (PowerShell)
+
+```powershell
+# Use windows_arm64.zip instead of windows_amd64.zip on ARM64
+Invoke-WebRequest -Uri "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_windows_amd64.zip" -OutFile jdkm.zip
+Get-FileHash jdkm.zip -Algorithm SHA256   # Optional: compare with checksums.txt
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\jdkm\bin" | Out-Null
+Expand-Archive jdkm.zip -DestinationPath "$env:LOCALAPPDATA\jdkm\bin" -Force
+```
+
+Add `%LOCALAPPDATA%\jdkm\bin` to your `PATH`, then run `jdkm setup` in a new terminal.
+
+#### Linux Binary
+
+```sh
+# Use linux_arm64.tar.gz instead of linux_amd64.tar.gz on ARM64
+curl -fLO https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_linux_amd64.tar.gz
+curl -fLO https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/checksums.txt
+sha256sum -c checksums.txt --ignore-missing
+mkdir -p ~/.local/bin
+tar -xzf jdkm_0.1.0_linux_amd64.tar.gz -C ~/.local/bin
+chmod +x ~/.local/bin/jdkm
+```
+
+Ensure `~/.local/bin` is on your `PATH` (e.g., `export PATH="$HOME/.local/bin:$PATH"`), then run `jdkm setup`.
+
+#### macOS Binary
+
+```sh
+# Apple Silicon (M1/M2/M3/M4): darwin_arm64 | Intel Mac: darwin_amd64
+curl -fLO https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_darwin_arm64.tar.gz
+curl -fLO https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/checksums.txt
+shasum -a 256 -c checksums.txt --ignore-missing
+mkdir -p ~/.local/bin
+tar -xzf jdkm_0.1.0_darwin_arm64.tar.gz -C ~/.local/bin
+chmod +x ~/.local/bin/jdkm
+# If downloaded via a browser and blocked by Gatekeeper:
+xattr -d com.apple.quarantine ~/.local/bin/jdkm 2>/dev/null || true
+```
+
+Ensure `~/.local/bin` is on your `PATH` (e.g., `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`), then run `jdkm setup`.
 
 ## Quick Start
 
