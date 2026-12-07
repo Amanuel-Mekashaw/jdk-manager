@@ -40,7 +40,7 @@ Or directly from the manifest URL:
 scoop install https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/main/bucket/jdkm.json
 ```
 
-### Via Binary / Install Script
+### Via Install Script
 
 - **Windows (PowerShell)**:
   ```powershell
@@ -50,7 +50,39 @@ scoop install https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/mai
   ```sh
   curl -fsSL https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/main/scripts/install.sh | sh
   ```
-- **Manual binary**: Download the archive for your OS/architecture from [GitHub Releases](https://github.com/Amanuel-Mekashaw/jdk-manager/releases).
+
+### Download from the Releases Page
+
+1. Open the [GitHub Releases](https://github.com/Amanuel-Mekashaw/jdk-manager/releases) page (latest release: [`v0.1.0`](https://github.com/Amanuel-Mekashaw/jdk-manager/releases/tag/v0.1.0)) and download the archive for your OS and architecture:
+
+   | Platform | Archive |
+   |---|---|
+   | Windows (`x64`) | `jdkm_<version>_windows_amd64.zip` |
+   | Windows (`arm64`) | `jdkm_<version>_windows_arm64.zip` |
+   | Linux (`x64`) | `jdkm_<version>_linux_amd64.tar.gz` |
+   | Linux (`arm64`) | `jdkm_<version>_linux_arm64.tar.gz` |
+   | macOS (`Intel / x64`) | `jdkm_<version>_darwin_amd64.tar.gz` |
+   | macOS (`Apple Silicon / arm64`) | `jdkm_<version>_darwin_arm64.tar.gz` |
+
+2. *(Optional)* Verify the download against `checksums.txt` from the same release:
+   - **Windows (PowerShell)**:
+     ```powershell
+     Get-FileHash jdkm_0.1.0_windows_amd64.zip -Algorithm SHA256
+     ```
+   - **Linux / macOS**:
+     ```sh
+     sha256sum -c checksums.txt --ignore-missing   # or: shasum -a 256 jdkm_0.1.0_*.tar.gz
+     ```
+3. Extract the binary (`jdkm.exe` on Windows, `jdkm` on Linux/macOS) into a folder on your `PATH` (for example `%LOCALAPPDATA%\jdkm\bin` on Windows or `~/.local/bin` on Linux/macOS):
+   - **Windows (PowerShell)**:
+     ```powershell
+     Expand-Archive jdkm_0.1.0_windows_amd64.zip -DestinationPath "$env:LOCALAPPDATA\jdkm\bin"
+     ```
+   - **Linux / macOS**:
+     ```sh
+     mkdir -p ~/.local/bin && tar -xzf jdkm_0.1.0_linux_amd64.tar.gz -C ~/.local/bin
+     ```
+4. Run `jdkm setup` and open a new terminal.
 
 ## Quick Start
 
