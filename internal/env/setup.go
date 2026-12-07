@@ -45,7 +45,7 @@ $javaBinToken = '%%JAVA_HOME%%\bin'
 $filtered = @($parts | Where-Object {
   $_.TrimEnd('\') -ine $binDir.TrimEnd('\') -and $_.TrimEnd('\') -ine $javaBinToken
 })
-$newParts = @($javaBinToken) + $filtered
+$newParts = @($binDir) + $filtered
 $newPath = $newParts -join ';'
 $key.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
 $key.Close()
@@ -61,7 +61,7 @@ $result = [UIntPtr]::Zero
 
 	fmt.Fprintf(out, "Configured Windows user environment:\n")
 	fmt.Fprintf(out, "  JAVA_HOME = %s\n", currentLink)
-	fmt.Fprintf(out, "  PATH      = %%JAVA_HOME%%\\bin;...\n\n")
+	fmt.Fprintf(out, "  PATH      = %s;...\n\n", filepath.Join(currentLink, "bin"))
 	fmt.Fprintf(out, "Open a new terminal (or restart your IDE) for changes to take effect.\n")
 	fmt.Fprintf(out, "Optional: add per-shell switching + .java-version auto-switch to PowerShell ($PROFILE):\n")
 	fmt.Fprintf(out, "  Invoke-Expression (& jdkm env pwsh --use-on-cd | Out-String)\n")

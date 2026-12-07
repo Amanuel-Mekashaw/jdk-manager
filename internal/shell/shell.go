@@ -154,7 +154,7 @@ func pwshInitScript(sh, currentLink string, useOnCD bool) string {
 	if currentLink != "" {
 		currentBin := filepath.Join(currentLink, "bin")
 		b.WriteString(fmt.Sprintf(
-			"if (-not $env:JAVA_HOME -and (Test-Path %s)) {\n"+
+			"if (-not $env:JDKM_ACTIVE_BIN -and (Test-Path %s)) {\n"+
 				"  $env:JAVA_HOME = %s\n"+
 				"  $env:JDKM_ACTIVE_BIN = %s\n"+
 				"  $env:PATH = $env:JDKM_ACTIVE_BIN + [IO.Path]::PathSeparator + $env:PATH\n"+
@@ -219,7 +219,7 @@ func posixInitScript(sh, currentLink string, useOnCD bool) string {
 	if currentLink != "" {
 		currentBin := filepath.Join(currentLink, "bin")
 		b.WriteString(fmt.Sprintf(
-			"if [ -z \"${JAVA_HOME:-}\" ] && [ -e %s ]; then\n"+
+			"if [ -z \"${JDKM_ACTIVE_BIN:-}\" ] && [ -e %s ]; then\n"+
 				"  export JAVA_HOME=%s\n"+
 				"  export JDKM_ACTIVE_BIN=%s\n"+
 				"  export PATH=\"$JDKM_ACTIVE_BIN:$PATH\"\n"+
@@ -306,7 +306,7 @@ func fishInitScript(currentLink string, useOnCD bool) string {
 	if currentLink != "" {
 		currentBin := filepath.Join(currentLink, "bin")
 		b.WriteString(fmt.Sprintf(
-			"if not set -q JAVA_HOME; and test -e %s\n"+
+			"if not set -q JDKM_ACTIVE_BIN; and test -e %s\n"+
 				"  set -gx JAVA_HOME %s\n"+
 				"  set -gx JDKM_ACTIVE_BIN %s\n"+
 				"  set -gx PATH $JDKM_ACTIVE_BIN $PATH\n"+

@@ -321,11 +321,53 @@ func (a *App) activateGlobal(id, jdkPath string) error {
 	}
 	fmt.Fprintf(a.Out, "Now using %s (global: %s -> %s)\n", id, a.Store.CurrentLink, jdkPath)
 
+	expectedBin := filepath.Join(a.Store.CurrentLink, "bin")
+	firstJava, shadowed := a.checkPathShadowing(expectedBin)
 	jh := strings.TrimSpace(os.Getenv("JAVA_HOME"))
-	if !strings.EqualFold(filepath.Clean(jh), filepath.Clean(a.Store.CurrentLink)) && os.Getenv("JDKM_SHELL") != "1" {
-		fmt.Fprintln(a.Out, "Tip: run 'jdkm setup' so JAVA_HOME and PATH use this global link, or 'jdkm env' for per-shell switching.")
+	jhMismatch := !strings.EqualFold(filepath.Clean(jh), filepath.Clean(a.Store.CurrentLink))
+
+	if os.Getenv("JDKM_SHELL") != "1" && (len(shadowed) > 0 || firstJava == "" || jhMismatch) {
+		if len(shadowed) > 0 {
+			fmt.Fprintf(a.Out, "Note: In this terminal, 'java' still resolves to %s\n", shadowed[0])
+		} else if jhMismatch {
+			fmt.Fprintf(a.Out, "Note: In this terminal, JAVA_HOME is %q (expected %q).\n", jh, a.Store.CurrentLink)
+		}
+		if runtime.GOOS == "windows" {
+			fmt.Fprintln(a.Out, "Run 'jdkm setup' and open a NEW terminal, or enable per-shell switching with:")
+			fmt.Fprintln(a.Out, "  Invoke-Expression (& jdkm env pwsh --use-on-cd | Out-String)")
+		} else {
+			fmt.Fprintln(a.Out, "Run 'jdkm setup' (and open a new terminal), or enable per-shell switching with:")
+			fmt.Fprintln(a.Out, "  eval \"$(jdkm env --use-on-cd)\"")
+		}
 	}
 	return nil
+}
+
+func (a *App) checkPathShadowing(expectedBin string) (firstJava string, shadowed []string) {
+	exeName := "java"
+	if runtime.GOOS == "windows" {
+		exeName = "java.exe"
+	}
+	seenExpected := false
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		cleanDir := filepath.Clean(dir)
+		if strings.EqualFold(cleanDir, filepath.Clean(expectedBin)) {
+			seenExpected = true
+		}
+		candidate := filepath.Join(cleanDir, exeName)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			if firstJava == "" {
+				firstJava = candidate
+			}
+			if !seenExpected && !strings.EqualFold(cleanDir, filepath.Clean(expectedBin)) {
+				shadowed = append(shadowed, candidate)
+			}
+		}
+	}
+	return firstJava, shadowed
 }
 
 func (a *App) cmdList(args []string) error {
@@ -805,40 +847,18 @@ func (a *App) cmdDoctor(args []string) error {
 		warn("JAVA_HOME is not set (run 'jdkm setup' or enable 'jdkm env')")
 	} else if _, statErr := os.Stat(config.JavaExecutablePath(jh)); statErr != nil {
 		warn(fmt.Sprintf("JAVA_HOME points to invalid JDK: %s", jh))
+	} else if os.Getenv("JDKM_SHELL") != "1" && !strings.EqualFold(filepath.Clean(jh), filepath.Clean(a.Store.CurrentLink)) {
+		warn(fmt.Sprintf("JAVA_HOME is %s instead of %s (run 'jdkm setup' and open a new terminal, or enable 'jdkm env')", jh, a.Store.CurrentLink))
 	} else {
 		okLine(fmt.Sprintf("JAVA_HOME=%s", jh))
 	}
 
 	// Check PATH ordering for shadowing java executables.
-	exeName := "java"
-	if runtime.GOOS == "windows" {
-		exeName = "java.exe"
-	}
 	expectedBin := filepath.Join(a.Store.CurrentLink, "bin")
 	if activeBin := strings.TrimSpace(os.Getenv("JDKM_ACTIVE_BIN")); activeBin != "" {
 		expectedBin = activeBin
 	}
-	var firstJava string
-	var shadowed []string
-	seenExpected := false
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" {
-			continue
-		}
-		cleanDir := filepath.Clean(dir)
-		if strings.EqualFold(cleanDir, filepath.Clean(expectedBin)) {
-			seenExpected = true
-		}
-		candidate := filepath.Join(cleanDir, exeName)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			if firstJava == "" {
-				firstJava = candidate
-			}
-			if !seenExpected && !strings.EqualFold(cleanDir, filepath.Clean(expectedBin)) {
-				shadowed = append(shadowed, candidate)
-			}
-		}
-	}
+	firstJava, shadowed := a.checkPathShadowing(expectedBin)
 	if len(shadowed) > 0 {
 		warn(fmt.Sprintf("PATH resolves %s before %s (e.g. Machine PATH / system installer); reorder PATH or use 'jdkm env'", shadowed[0], expectedBin))
 	} else if firstJava != "" {
