@@ -2,6 +2,7 @@ package localjdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -96,16 +97,8 @@ func Scan(jdkmHome string) []DiscoveredJDK {
 		if userHome != "" {
 			patterns = append(patterns, rootSource{filepath.Join(userHome, ".jdks", "*"), "ide"})
 		}
-		scoopRoot := os.Getenv("SCOOP")
-		if scoopRoot == "" && userHome != "" {
-			scoopRoot = filepath.Join(userHome, "scoop")
-		}
-		if scoopRoot != "" {
-			patterns = append(patterns, rootSource{filepath.Join(scoopRoot, "apps", "*jdk*", "*"), "scoop"})
-			patterns = append(patterns, rootSource{filepath.Join(scoopRoot, "apps", "*java*", "*"), "scoop"})
-			patterns = append(patterns, rootSource{filepath.Join(scoopRoot, "apps", "temurin*", "*"), "scoop"})
-			patterns = append(patterns, rootSource{filepath.Join(scoopRoot, "apps", "corretto*", "*"), "scoop"})
-			patterns = append(patterns, rootSource{filepath.Join(scoopRoot, "apps", "zulu*", "*"), "scoop"})
+		for _, sr := range scoopRoots(userHome) {
+			patterns = append(patterns, rootSource{filepath.Join(sr, "apps", "*", "*"), "scoop"})
 		}
 	case "darwin":
 		patterns = append(patterns,
@@ -144,9 +137,7 @@ func Scan(jdkmHome string) []DiscoveredJDK {
 		if !ok {
 			return
 		}
-		if eval, err := filepath.EvalSymlinks(resolved); err == nil {
-			resolved = filepath.Clean(eval)
-		}
+		resolved = resolveRealDir(resolved)
 		lower := strings.ToLower(resolved)
 		if jdkmHome != "" && (strings.HasPrefix(lower, homePrefix) || lower == strings.ToLower(filepath.Clean(jdkmHome))) {
 			return
@@ -169,8 +160,14 @@ func Scan(jdkmHome string) []DiscoveredJDK {
 			continue
 		}
 		for _, m := range matches {
-			if strings.EqualFold(filepath.Base(m), "current") && pat.source == "scoop" {
-				continue
+			if pat.source == "scoop" {
+				if strings.EqualFold(filepath.Base(m), "current") {
+					continue
+				}
+				// Require javac.exe so JRE-only tools inside Scoop aren't treated as JDKs.
+				if _, err := os.Stat(filepath.Join(m, "bin", "javac.exe")); err != nil {
+					continue
+				}
 			}
 			addCandidate(m, pat.source)
 		}
@@ -335,7 +332,70 @@ func classifyVendor(implementor, implVer, graalVer string) string {
 	}
 }
 
+func resolveRealDir(dir string) string {
+	cur := filepath.Clean(dir)
+	for range 5 {
+		target, err := link.ReadCurrentTarget(cur)
+		if err != nil || target == "" || strings.EqualFold(target, cur) {
+			break
+		}
+		cur = target
+	}
+	if eval, err := filepath.EvalSymlinks(cur); err == nil {
+		cur = filepath.Clean(eval)
+	}
+	return cur
+}
+
 func dirExists(p string) bool {
 	info, err := os.Stat(p)
 	return err == nil && info.IsDir()
+}
+
+func scoopRoots(userHome string) []string {
+	var candidates []string
+	if v := strings.TrimSpace(os.Getenv("SCOOP")); v != "" {
+		candidates = append(candidates, v)
+	}
+	if v := strings.TrimSpace(os.Getenv("SCOOP_GLOBAL")); v != "" {
+		candidates = append(candidates, v)
+	}
+	if userHome != "" {
+		candidates = append(candidates, filepath.Join(userHome, "scoop"))
+		cfgPath := filepath.Join(userHome, ".config", "scoop", "config.json")
+		if data, err := os.ReadFile(cfgPath); err == nil {
+			var cfg struct {
+				RootPath   string `json:"root_path"`
+				GlobalPath string `json:"global_path"`
+			}
+			if json.Unmarshal(data, &cfg) == nil {
+				if cfg.RootPath != "" {
+					candidates = append(candidates, cfg.RootPath)
+				}
+				if cfg.GlobalPath != "" {
+					candidates = append(candidates, cfg.GlobalPath)
+				}
+			}
+		}
+	}
+	progData := strings.TrimSpace(os.Getenv("ProgramData"))
+	if progData == "" {
+		progData = `C:\ProgramData`
+	}
+	candidates = append(candidates, filepath.Join(progData, "scoop"))
+
+	seen := make(map[string]bool)
+	var out []string
+	for _, c := range candidates {
+		clean := filepath.Clean(c)
+		key := strings.ToLower(clean)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if dirExists(filepath.Join(clean, "apps")) {
+			out = append(out, clean)
+		}
+	}
+	return out
 }
