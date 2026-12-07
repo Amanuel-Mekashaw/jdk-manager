@@ -22,6 +22,9 @@ func TestParseSpec(t *testing.T) {
 		{"graal@21", "temurin", "graalvm", "21", true, false, false},
 		{"lts", "temurin", "temurin", "lts", false, true, false},
 		{"zulu@lts", "temurin", "zulu", "lts", true, true, false},
+		{"temurin-21.0.5", "temurin", "temurin", "21.0.5", true, false, false},
+		{"21.0.5-tem", "temurin", "temurin", "21.0.5", true, false, false},
+		{"17.0.13-amzn", "temurin", "corretto", "17.0.13", true, false, false},
 		{"system", "temurin", "temurin", "system", false, false, true},
 	}
 
@@ -79,5 +82,15 @@ func TestFindProjectVersionFile(t *testing.T) {
 	}
 	if foundPath != verFile || spec != "corretto@17" {
 		t.Fatalf("got (%q, %q), want (%q, %q)", foundPath, spec, verFile, "corretto@17")
+	}
+
+	sdkDir := t.TempDir()
+	sdkFile := filepath.Join(sdkDir, ".sdkmanrc")
+	if err := os.WriteFile(sdkFile, []byte("# sdkman\njava=21.0.5-tem\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	foundSDK, specSDK, okSDK := FindProjectVersionFile(sdkDir)
+	if !okSDK || foundSDK != sdkFile || specSDK != "21.0.5-tem" {
+		t.Fatalf("got (%v, %q, %q), want (true, %q, %q)", okSDK, foundSDK, specSDK, sdkFile, "21.0.5-tem")
 	}
 }

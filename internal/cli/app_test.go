@@ -114,3 +114,56 @@ func TestEnvScriptsForAllShells(t *testing.T) {
 		}
 	}
 }
+
+func TestAdoptUninstallPreservesExternalAndDoctor(t *testing.T) {
+	tmp := t.TempDir()
+	store, err := config.NewStore(filepath.Join(tmp, "jdkm-home"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	extJDK := filepath.Join(tmp, "ext-java")
+	exe := config.JavaExecutablePath(extJDK)
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("fake"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extJDK, "release"), []byte("JAVA_VERSION=\"21.0.5\"\nIMPLEMENTOR=\"Amazon.com Inc.\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	app := &App{Store: store, Providers: provider.NewManager(), Out: &out, Err: &errBuf}
+
+	if code := app.Run([]string{"adopt", extJDK}); code != 0 {
+		t.Fatalf("adopt failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "Adopted corretto@21.0.5") {
+		t.Fatalf("unexpected adopt output: %q", out.String())
+	}
+
+	out.Reset()
+	if code := app.Run([]string{"ls"}); code != 0 {
+		t.Fatalf("ls failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "linked") {
+		t.Fatalf("expected ls to mark adopted JDK as linked, got:\n%s", out.String())
+	}
+
+	out.Reset()
+	if code := app.Run([]string{"doctor"}); code != 0 {
+		t.Fatalf("doctor failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "current link:") {
+		t.Fatalf("expected doctor to report current link, got:\n%s", out.String())
+	}
+
+	out.Reset()
+	if code := app.Run([]string{"uninstall", "corretto@21.0.5"}); code != 0 {
+		t.Fatalf("uninstall adopted JDK failed: %s", errBuf.String())
+	}
+	if _, err := os.Stat(exe); err != nil {
+		t.Fatalf("expected external JDK executable to remain untouched after uninstall: %v", err)
+	}
+}
