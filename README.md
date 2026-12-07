@@ -5,9 +5,10 @@
 ## Features
 
 - **Cross-platform single static binary** (`windows`, `linux`, `darwin` on `amd64` and `arm64`)
-- **`nvm` command parity**: `install`, `uninstall`, `use`, `ls`, `ls-remote`, `alias`, `unalias`, `current`, `which`, `exec`, `.java-version` / `.jdkrc`
-- **Multi-vendor**: defaults to Eclipse Temurin (Adoptium API v3), and supports `vendor@version` via Foojay Disco API v3
-- **SHA-256 verified downloads** & clean extraction (including macOS `Contents/Home` unwrapping)
+- **`nvm` command parity**: `install`, `uninstall`, `use`, `ls`, `ls-remote`, `alias`, `unalias`, `current`, `which`, `exec`, `.java-version` / `.jdkrc` / `.sdkmanrc`
+- **Multi-vendor**: defaults to Eclipse Temurin (Adoptium API v3), and supports `vendor@version` via Foojay Disco API v3 (including Linux `musl`/Alpine detection)
+- **Local JDK adoption & diagnostics**: `scan`, `adopt` (link pre-installed JDKs without copying), and `doctor` (checks `JAVA_HOME`, `PATH` shadowing, and links)
+- **SHA-256 verified downloads** with HTTP retries, file locking, `--no-cache`, and clean extraction (including macOS `Contents/Home` unwrapping)
 - **Hybrid switching**:
   - **Global default** via `current` symlink (Unix) or directory junction (Windows, no admin required)
   - **Per-shell & auto-switch on `cd`** via `jdkm env` for `pwsh`, `powershell`, `bash`, `zsh`, `fish`, and `cmd`
@@ -64,7 +65,17 @@ scoop install ./bucket/jdkm.json
    jdkm use corretto@17
    jdkm alias default 21
    ```
-4. Run a single command under another JDK without switching:
+4. Discover and adopt existing locally installed JDKs:
+   ```sh
+   jdkm scan
+   jdkm scan --adopt
+   jdkm adopt "C:\Program Files\Java\jdk-21"
+   ```
+5. Diagnose environment & `PATH` issues:
+   ```sh
+   jdkm doctor
+   ```
+6. Run a single command under another JDK without switching:
    ```sh
    jdkm exec 17 -- java -version
    ```
@@ -104,4 +115,8 @@ With the hook loaded:
 | `nvm current` | `jdkm current` | Show active JDK |
 | `nvm which` | `jdkm which [--home]` | Show path to `java` or `JAVA_HOME` |
 | `nvm exec <v> <cmd>` | `jdkm exec <v> -- <cmd>` | Run a command with a specific JDK |
-| `.nvmrc` | `.java-version` / `.jdkrc` | Project-local JDK version file |
+| `.nvmrc` | `.java-version` / `.jdkrc` / `.sdkmanrc` | Project-local JDK version file |
+
+## GitHub Actions (Dormant by Default)
+
+Workflow templates live in `.github/workflows/ci.yml.disabled` and `.github/workflows/release.yml.disabled` so they consume **zero** GitHub Actions minutes until you are ready. Remove the `.disabled` suffix to activate CI or tag-based GoReleaser releases.
