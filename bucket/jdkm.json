@@ -1,0 +1,37 @@
+{
+  "version": "0.1.0",
+  "description": "Cross-platform JDK version manager (nvm-style)",
+  "homepage": "https://github.com/Amanuel-Mekashaw/jdk-manager",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_windows_amd64.zip",
+      "hash": "REPLACE_WITH_SHA256"
+    },
+    "arm64": {
+      "url": "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v0.1.0/jdkm_0.1.0_windows_arm64.zip",
+      "hash": "REPLACE_WITH_SHA256"
+    }
+  },
+  "bin": "jdkm.exe",
+  "notes": [
+    "Run 'jdkm setup' to configure user JAVA_HOME and PATH for global switching.",
+    "Add 'Invoke-Expression (& jdkm env pwsh --use-on-cd | Out-String)' to $PROFILE for per-shell and .java-version auto-switching."
+  ],
+  "checkver": {
+    "github": "https://github.com/Amanuel-Mekashaw/jdk-manager"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v$version/jdkm_$version_windows_amd64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/Amanuel-Mekashaw/jdk-manager/releases/download/v$version/jdkm_$version_windows_arm64.zip"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/checksums.txt"
+    }
+  }
+}

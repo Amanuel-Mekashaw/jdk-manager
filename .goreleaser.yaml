@@ -1,0 +1,47 @@
+version: 2
+
+project_name: jdkm
+
+before:
+  hooks:
+    - go test ./...
+
+builds:
+  - id: jdkm
+    main: ./cmd/jdkm
+    binary: jdkm
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.Date}}
+    goos:
+      - windows
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+
+scoops:
+  - name: jdkm
+    repository:
+      owner: Amanuel-Mekashaw
+      name: scoop-bucket
+    homepage: https://github.com/Amanuel-Mekashaw/jdk-manager
+    description: Cross-platform JDK version manager
+    license: MIT
+    post_install:
+      - "Write-Host 'Run `jdkm setup` to configure JAVA_HOME and PATH, or `jdkm install 21` to install your first JDK.'"
