@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -22,9 +23,13 @@ type FoojayProvider struct {
 
 // NewFoojayProvider creates a FoojayProvider.
 func NewFoojayProvider(client *http.Client) *FoojayProvider {
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("JDKM_FOOJAY_API")), "/")
+	if base == "" {
+		base = foojayBaseURL
+	}
 	return &FoojayProvider{
 		client:  client,
-		baseURL: foojayBaseURL,
+		baseURL: base,
 	}
 }
 
@@ -76,7 +81,11 @@ func (f *FoojayProvider) queryPackages(ctx context.Context, info version.VendorI
 		params.Set("archive_type", "tar.gz")
 	}
 	if q.OS == "linux" {
-		params.Set("lib_c_type", "glibc")
+		libc := q.LibC
+		if libc == "" {
+			libc = "glibc"
+		}
+		params.Set("lib_c_type", libc)
 	}
 
 	if q.Pattern != "" && !strings.EqualFold(q.Pattern, "lts") && !strings.EqualFold(q.Pattern, "latest") {

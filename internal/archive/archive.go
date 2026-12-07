@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -146,7 +147,27 @@ func Extract(archivePath, archiveType, destDir string) error {
 	if _, err := os.Stat(config.JavaExecutablePath(destDir)); err != nil {
 		return fmt.Errorf("extracted JDK is missing java binary at %s", config.JavaExecutablePath(destDir))
 	}
+	ensureExecutablePermissions(destDir)
 	return nil
+}
+
+func ensureExecutablePermissions(jdkRoot string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	binDir := filepath.Join(jdkRoot, "bin")
+	if entries, err := os.ReadDir(binDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			_ = os.Chmod(filepath.Join(binDir, e.Name()), 0o755)
+		}
+	}
+	jspawn := filepath.Join(jdkRoot, "lib", "jspawnhelper")
+	if info, err := os.Stat(jspawn); err == nil && !info.IsDir() {
+		_ = os.Chmod(jspawn, 0o755)
+	}
 }
 
 func locateJDKRoot(stageDir string) (string, error) {

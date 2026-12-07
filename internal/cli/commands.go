@@ -18,8 +18,8 @@ import (
 )
 
 func (a *App) cmdInstall(args []string) error {
-	var rawSpec, vendorFlag, osFlag, archFlag string
-	var ltsOnly, reinstall, useAfter bool
+	var rawSpec, vendorFlag, osFlag, archFlag, libcFlag string
+	var ltsOnly, reinstall, useAfter, noCache bool
 
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -30,6 +30,8 @@ func (a *App) cmdInstall(args []string) error {
 			reinstall = true
 		case arg == "--use":
 			useAfter = true
+		case arg == "--no-cache":
+			noCache = true
 		case arg == "--vendor" && i+1 < len(args):
 			i++
 			vendorFlag = args[i]
@@ -45,6 +47,11 @@ func (a *App) cmdInstall(args []string) error {
 			archFlag = args[i]
 		case strings.HasPrefix(arg, "--arch="):
 			archFlag = strings.TrimPrefix(arg, "--arch=")
+		case arg == "--libc" && i+1 < len(args):
+			i++
+			libcFlag = args[i]
+		case strings.HasPrefix(arg, "--libc="):
+			libcFlag = strings.TrimPrefix(arg, "--libc=")
 		case strings.HasPrefix(arg, "-"):
 			return fmt.Errorf("unknown flag %q", arg)
 		default:
@@ -54,6 +61,12 @@ func (a *App) cmdInstall(args []string) error {
 			rawSpec = arg
 		}
 	}
+
+	unlock, err := a.Store.AcquireLock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	cfg, err := a.Store.LoadConfig()
 	if err != nil {
@@ -100,6 +113,7 @@ func (a *App) cmdInstall(args []string) error {
 		Pattern: spec.Query,
 		OS:      osFlag,
 		Arch:    archFlag,
+		LibC:    libcFlag,
 		LTSOnly: ltsOnly,
 	})
 	if err != nil {
@@ -142,6 +156,9 @@ func (a *App) cmdInstall(args []string) error {
 	if err := archive.Extract(cachePath, rel.ArchiveType, destDir); err != nil {
 		return err
 	}
+	if noCache {
+		_ = os.Remove(cachePath)
+	}
 
 	installedID := rel.Vendor + "@" + rel.Version
 	fmt.Fprintf(a.Out, "Installed %s\n", installedID)
@@ -169,6 +186,12 @@ func (a *App) cmdUninstall(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: jdkm uninstall <version>")
 	}
+	unlock, err := a.Store.AcquireLock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	jdk, isSystem, err := a.resolveInstalled(args[0])
 	if err != nil {
 		return err
@@ -273,6 +296,12 @@ func (a *App) cmdUse(args []string) error {
 	if isSystem {
 		return fmt.Errorf("global 'current' link cannot point to 'system'; use shell hook ('jdkm env') for per-shell system switching")
 	}
+
+	unlock, err := a.Store.AcquireLock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	_ = globalFlag
 	return a.activateGlobal(activeID, jdk.Path)
@@ -440,6 +469,12 @@ func (a *App) cmdAlias(args []string) error {
 		fmt.Fprintf(a.Out, "%s -> %s\n", args[0], target)
 		return nil
 	case 2:
+		unlock, err := a.Store.AcquireLock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+
 		name, rawVer := args[0], args[1]
 		jdk, isSystem, err := a.resolveInstalled(rawVer)
 		if err != nil {
@@ -468,6 +503,11 @@ func (a *App) cmdUnalias(args []string) error {
 	if len(args) != 1 {
 		return fmt.Errorf("usage: jdkm unalias <name>")
 	}
+	unlock, err := a.Store.AcquireLock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	removed, err := a.Store.RemoveAlias(args[0])
 	if err != nil {
 		return err
@@ -602,6 +642,11 @@ func (a *App) cmdCache(args []string) error {
 		return nil
 	}
 	if args[0] == "clear" {
+		unlock, err := a.Store.AcquireLock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		if err := os.RemoveAll(a.Store.CacheDir); err != nil {
 			return err
 		}

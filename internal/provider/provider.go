@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 	"time"
 
+	"jdkm/internal/httpx"
 	"jdkm/internal/version"
 )
 
@@ -33,6 +36,7 @@ type Query struct {
 	Pattern string // "", "lts", "latest", "21", "21.0.5", "21.0.5+11"
 	OS      string
 	Arch    string
+	LibC    string // "glibc", "musl", or "" (auto-detected on Linux)
 	LTSOnly bool
 }
 
@@ -49,18 +53,51 @@ type Manager struct {
 	foojay   *FoojayProvider
 }
 
-// NewHTTPClient returns a configured HTTP client for downloads (longer timeout).
+// NewHTTPClient returns a configured HTTP client for downloads (longer timeout + retries).
 func NewHTTPClient() *http.Client {
-	return &http.Client{Timeout: 20 * time.Minute}
+	return httpx.NewClient(20 * time.Minute)
 }
 
-// NewManager creates a provider Manager with default HTTP timeouts.
+// NewManager creates a provider Manager with default HTTP timeouts and retries.
 func NewManager() *Manager {
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := httpx.NewClient(30 * time.Second)
 	return &Manager{
 		client:   client,
 		adoptium: NewAdoptiumProvider(client),
 		foojay:   NewFoojayProvider(client),
+	}
+}
+
+// IsMuslLinux detects whether the host is a musl-based Linux distribution (e.g., Alpine).
+func IsMuslLinux() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	if matches, err := filepath.Glob("/lib/ld-musl-*.so.*"); err == nil && len(matches) > 0 {
+		return true
+	}
+	if data, err := os.ReadFile("/etc/os-release"); err == nil {
+		if strings.Contains(strings.ToLower(string(data)), "alpine") {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeLibC resolves libc type for Linux ("musl" or "glibc").
+func NormalizeLibC(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "musl", "alpine":
+		return "musl"
+	case "glibc", "gnu":
+		return "glibc"
+	case "", "auto":
+		if IsMuslLinux() {
+			return "musl"
+		}
+		return "glibc"
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
 	}
 }
 
@@ -143,6 +180,9 @@ func (m *Manager) ListReleases(ctx context.Context, q Query) ([]Release, error) 
 	q.Vendor = info.Canonical
 	q.OS = NormalizeOS(q.OS)
 	q.Arch = NormalizeArch(q.Arch)
+	if q.OS == "linux" {
+		q.LibC = NormalizeLibC(q.LibC)
+	}
 
 	releases, err := p.ListReleases(ctx, q)
 	if err != nil {
@@ -163,5 +203,8 @@ func (m *Manager) ResolveRelease(ctx context.Context, q Query) (Release, error) 
 	q.Vendor = info.Canonical
 	q.OS = NormalizeOS(q.OS)
 	q.Arch = NormalizeArch(q.Arch)
+	if q.OS == "linux" {
+		q.LibC = NormalizeLibC(q.LibC)
+	}
 	return p.ResolveRelease(ctx, q)
 }

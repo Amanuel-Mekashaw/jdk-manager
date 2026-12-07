@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -22,9 +23,13 @@ type AdoptiumProvider struct {
 
 // NewAdoptiumProvider creates an AdoptiumProvider.
 func NewAdoptiumProvider(client *http.Client) *AdoptiumProvider {
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("JDKM_ADOPTIUM_API")), "/")
+	if base == "" {
+		base = adoptiumBaseURL
+	}
 	return &AdoptiumProvider{
 		client:  client,
-		baseURL: adoptiumBaseURL,
+		baseURL: base,
 	}
 }
 
@@ -73,6 +78,13 @@ func (a *AdoptiumProvider) availableReleases(ctx context.Context) (adoptiumAvail
 		return out, err
 	}
 	return out, nil
+}
+
+func adoptiumOS(q Query) string {
+	if q.OS == "linux" && q.LibC == "musl" {
+		return "alpine-linux"
+	}
+	return q.OS
 }
 
 func (a *AdoptiumProvider) featureReleases(ctx context.Context, major int, osName, arch string, pageSize int) ([]adoptiumRelease, error) {
@@ -133,12 +145,13 @@ func (a *AdoptiumProvider) ListReleases(ctx context.Context, q Query) ([]Release
 		pageSize = 3
 	}
 	for _, maj := range majors {
-		items, err := a.featureReleases(ctx, maj, q.OS, q.Arch, pageSize)
+		apiOS := adoptiumOS(q)
+		items, err := a.featureReleases(ctx, maj, apiOS, q.Arch, pageSize)
 		if err != nil {
 			return nil, err
 		}
 		for _, item := range items {
-			rel, ok := toAdoptiumRelease(item, q.OS, q.Arch, ltsSet[maj])
+			rel, ok := toAdoptiumRelease(item, apiOS, q.Arch, ltsSet[maj])
 			if !ok {
 				continue
 			}
@@ -177,13 +190,14 @@ func (a *AdoptiumProvider) ResolveRelease(ctx context.Context, q Query) (Release
 		major = parsed.Major
 	}
 
-	items, err := a.featureReleases(ctx, major, q.OS, q.Arch, 20)
+	apiOS := adoptiumOS(q)
+	items, err := a.featureReleases(ctx, major, apiOS, q.Arch, 20)
 	if err != nil {
 		return Release{}, err
 	}
 	var candidates []Release
 	for _, item := range items {
-		rel, ok := toAdoptiumRelease(item, q.OS, q.Arch, ltsSet[major])
+		rel, ok := toAdoptiumRelease(item, apiOS, q.Arch, ltsSet[major])
 		if !ok {
 			continue
 		}
