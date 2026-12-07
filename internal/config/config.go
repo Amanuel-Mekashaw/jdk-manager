@@ -24,6 +24,7 @@ type InstalledJDK struct {
 	Vendor  string
 	Version string
 	Path    string
+	Linked  bool
 }
 
 // ID returns the canonical "vendor@version" identifier.
@@ -227,15 +228,18 @@ func (s *Store) ListInstalled() ([]InstalledJDK, error) {
 			continue
 		}
 		for _, verEntry := range verEntries {
-			if !verEntry.IsDir() {
+			verPath := filepath.Join(vendorDir, verEntry.Name())
+			info, err := os.Stat(verPath)
+			if err != nil || !info.IsDir() {
 				continue
 			}
-			verPath := filepath.Join(vendorDir, verEntry.Name())
 			if _, err := os.Stat(JavaExecutablePath(verPath)); err == nil {
+				_, readlinkErr := os.Readlink(verPath)
 				result = append(result, InstalledJDK{
 					Vendor:  vendor,
 					Version: verEntry.Name(),
 					Path:    verPath,
+					Linked:  readlinkErr == nil,
 				})
 			}
 		}

@@ -12,6 +12,7 @@ import (
 
 	"jdkm/internal/config"
 	"jdkm/internal/link"
+	"jdkm/internal/localjdk"
 	"jdkm/internal/provider"
 	"jdkm/internal/version"
 )
@@ -89,6 +90,12 @@ func (a *App) Run(args []string) int {
 		err = a.cmdEnv(rest)
 	case "setup":
 		err = a.cmdSetup(rest)
+	case "scan":
+		err = a.cmdScan(rest)
+	case "adopt", "import":
+		err = a.cmdAdopt(rest)
+	case "doctor":
+		err = a.cmdDoctor(rest)
 	case "vendors":
 		a.cmdVendors()
 		return 0
@@ -209,12 +216,7 @@ func (a *App) findSystemJavaHome() (string, error) {
 		}
 		candidate := filepath.Join(cleanDir, exeName)
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			resolved, err := filepath.EvalSymlinks(candidate)
-			if err != nil {
-				resolved = candidate
-			}
-			// <JAVA_HOME>/bin/java -> <JAVA_HOME>
-			return filepath.Dir(filepath.Dir(resolved)), nil
+			return localjdk.ResolveJavaHomeFromExe(candidate)
 		}
 	}
 	return "", fmt.Errorf("no system java found on PATH outside %s", a.Store.HomeDir)
@@ -273,6 +275,9 @@ Commands:
   exec <ver> -- <cmd>   Run a command using a specific JDK without switching
   env [shell]           Print shell integration script (pwsh, powershell, bash, zsh, fish, cmd)
   setup                 Configure user JAVA_HOME and PATH for global switching
+  scan                  Discover locally pre-installed JDKs on this machine
+  adopt <path> [spec]   Register an existing local JDK without re-downloading
+  doctor                Diagnose JAVA_HOME, PATH shadowing, and link health
   vendors               List supported JDK distributions (temurin, corretto, zulu, graalvm, ...)
   cache [dir|clear]     Show or clear the download cache
   version               Print jdkm version

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"jdkm/internal/config"
 	jenv "jdkm/internal/env"
 	"jdkm/internal/link"
+	"jdkm/internal/localjdk"
 	"jdkm/internal/provider"
 	"jdkm/internal/shell"
 	"jdkm/internal/version"
@@ -207,8 +209,14 @@ func (a *App) cmdUninstall(args []string) error {
 		}
 	}
 
-	if err := os.RemoveAll(jdk.Path); err != nil {
-		return err
+	if jdk.Linked {
+		if err := link.RemoveLink(jdk.Path); err != nil {
+			return err
+		}
+	} else {
+		if err := os.RemoveAll(jdk.Path); err != nil {
+			return err
+		}
 	}
 	// Remove empty vendor dir if applicable.
 	vendorDir := filepath.Dir(jdk.Path)
@@ -347,9 +355,16 @@ func (a *App) cmdList(args []string) error {
 		if activePath != "" && strings.EqualFold(filepath.Clean(jdk.Path), filepath.Clean(activePath)) {
 			prefix = "-> "
 		}
-		tag := ""
+		var tags []string
+		if jdk.Linked {
+			tags = append(tags, "linked")
+		}
 		if names := revAliases[jdk.ID()]; len(names) > 0 {
-			tag = fmt.Sprintf(" (%s)", strings.Join(names, ", "))
+			tags = append(tags, strings.Join(names, ", "))
+		}
+		tag := ""
+		if len(tags) > 0 {
+			tag = fmt.Sprintf(" (%s)", strings.Join(tags, "; "))
 		}
 		fmt.Fprintf(a.Out, "%s%-24s %s%s\n", prefix, jdk.ID(), jdk.Path, tag)
 	}
@@ -657,4 +672,201 @@ func (a *App) cmdCache(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("usage: jdkm cache [dir|clear]")
+}
+
+func (a *App) cmdScan(args []string) error {
+	var adoptAll bool
+	for _, arg := range args {
+		switch arg {
+		case "--adopt":
+			adoptAll = true
+		default:
+			return fmt.Errorf("unknown flag %q (usage: jdkm scan [--adopt])", arg)
+		}
+	}
+
+	found := localjdk.Scan(a.Store.HomeDir)
+	if len(found) == 0 {
+		fmt.Fprintln(a.Out, "No external pre-installed JDKs found on this machine.")
+		return nil
+	}
+
+	if adoptAll {
+		unlock, err := a.Store.AcquireLock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+
+		adopted := 0
+		for _, d := range found {
+			jdk, err := localjdk.Adopt(a.Store, d.Path, "")
+			if err != nil {
+				fmt.Fprintf(a.Out, "Skipped %s (%s): %v\n", d.Path, d.Vendor+"@"+d.Version, err)
+				continue
+			}
+			adopted++
+			fmt.Fprintf(a.Out, "Adopted %-22s -> %s\n", jdk.ID(), d.Path)
+		}
+		fmt.Fprintf(a.Out, "Adopted %d local JDK(s).\n", adopted)
+		return nil
+	}
+
+	fmt.Fprintf(a.Out, "Discovered %d external JDK(s):\n", len(found))
+	for _, d := range found {
+		fmt.Fprintf(a.Out, "  %-22s [%-8s] %s\n", d.Vendor+"@"+d.Version, d.Source, d.Path)
+	}
+	fmt.Fprintln(a.Out, "\nRun 'jdkm scan --adopt' to register all, or 'jdkm adopt <path> [vendor@version]' for one.")
+	return nil
+}
+
+func (a *App) cmdAdopt(args []string) error {
+	var pathArg, specArg string
+	var useAfter bool
+	for _, arg := range args {
+		switch arg {
+		case "--use":
+			useAfter = true
+		default:
+			if strings.HasPrefix(arg, "-") {
+				return fmt.Errorf("unknown flag %q", arg)
+			}
+			if pathArg == "" {
+				pathArg = arg
+			} else if specArg == "" {
+				specArg = arg
+			} else {
+				return fmt.Errorf("usage: jdkm adopt <path> [vendor@version] [--use]")
+			}
+		}
+	}
+	if pathArg == "" {
+		return fmt.Errorf("usage: jdkm adopt <path> [vendor@version] [--use]")
+	}
+
+	unlock, err := a.Store.AcquireLock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	jdk, err := localjdk.Adopt(a.Store, pathArg, specArg)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.Out, "Adopted %s -> %s\n", jdk.ID(), pathArg)
+
+	aliases, err := a.Store.LoadAliases()
+	if err == nil {
+		if _, hasDefault := aliases["default"]; !hasDefault {
+			_ = a.Store.SetAlias("default", jdk.ID())
+			fmt.Fprintf(a.Out, "Set default alias -> %s\n", jdk.ID())
+			useAfter = true
+		}
+	}
+	if useAfter {
+		return a.activateGlobal(jdk.ID(), jdk.Path)
+	}
+	return nil
+}
+
+func (a *App) cmdDoctor(args []string) error {
+	issues := 0
+	warn := func(msg string) {
+		issues++
+		fmt.Fprintf(a.Out, "[WARN] %s\n", msg)
+	}
+	okLine := func(msg string) {
+		fmt.Fprintf(a.Out, "[OK]   %s\n", msg)
+	}
+
+	fmt.Fprintf(a.Out, "jdkm home: %s\n", a.Store.HomeDir)
+
+	installed, err := a.Store.ListInstalled()
+	if err != nil {
+		warn(fmt.Sprintf("failed to list installed JDKs: %v", err))
+	} else {
+		okLine(fmt.Sprintf("%d installed JDK(s) found", len(installed)))
+	}
+
+	curTarget, err := link.ReadCurrentTarget(a.Store.CurrentLink)
+	if err != nil {
+		warn(fmt.Sprintf("current link unreadable (%s): %v", a.Store.CurrentLink, err))
+	} else if curTarget == "" {
+		warn("no global 'current' JDK set (run 'jdkm use <version>' or 'jdkm install 21')")
+	} else if _, statErr := os.Stat(config.JavaExecutablePath(curTarget)); statErr != nil {
+		warn(fmt.Sprintf("current link target is missing bin/java: %s", curTarget))
+	} else {
+		okLine(fmt.Sprintf("current link: %s -> %s", a.Store.CurrentLink, curTarget))
+	}
+
+	jh := strings.TrimSpace(os.Getenv("JAVA_HOME"))
+	if jh == "" {
+		warn("JAVA_HOME is not set (run 'jdkm setup' or enable 'jdkm env')")
+	} else if _, statErr := os.Stat(config.JavaExecutablePath(jh)); statErr != nil {
+		warn(fmt.Sprintf("JAVA_HOME points to invalid JDK: %s", jh))
+	} else {
+		okLine(fmt.Sprintf("JAVA_HOME=%s", jh))
+	}
+
+	// Check PATH ordering for shadowing java executables.
+	exeName := "java"
+	if runtime.GOOS == "windows" {
+		exeName = "java.exe"
+	}
+	expectedBin := filepath.Join(a.Store.CurrentLink, "bin")
+	if activeBin := strings.TrimSpace(os.Getenv("JDKM_ACTIVE_BIN")); activeBin != "" {
+		expectedBin = activeBin
+	}
+	var firstJava string
+	var shadowed []string
+	seenExpected := false
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		cleanDir := filepath.Clean(dir)
+		if strings.EqualFold(cleanDir, filepath.Clean(expectedBin)) {
+			seenExpected = true
+		}
+		candidate := filepath.Join(cleanDir, exeName)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			if firstJava == "" {
+				firstJava = candidate
+			}
+			if !seenExpected && !strings.EqualFold(cleanDir, filepath.Clean(expectedBin)) {
+				shadowed = append(shadowed, candidate)
+			}
+		}
+	}
+	if len(shadowed) > 0 {
+		warn(fmt.Sprintf("PATH resolves %s before %s (e.g. Machine PATH / system installer); reorder PATH or use 'jdkm env'", shadowed[0], expectedBin))
+	} else if firstJava != "" {
+		okLine(fmt.Sprintf("PATH first java: %s", firstJava))
+	} else {
+		warn("no java found on PATH (run 'jdkm setup' or 'jdkm env')")
+	}
+
+	// Check aliases for stale targets.
+	aliases, err := a.Store.LoadAliases()
+	if err == nil {
+		for name, target := range aliases {
+			if _, _, err := a.resolveInstalled(target); err != nil {
+				warn(fmt.Sprintf("alias %q -> %q does not resolve to an installed JDK", name, target))
+			}
+		}
+	}
+
+	if os.Getenv("JDKM_SHELL") == "1" {
+		okLine(fmt.Sprintf("shell hook active (%s)", os.Getenv("JDKM_SHELL_TYPE")))
+	} else {
+		fmt.Fprintln(a.Out, "[INFO] shell hook not active in this shell (optional: 'jdkm env --use-on-cd')")
+	}
+
+	if issues == 0 {
+		fmt.Fprintln(a.Out, "\nAll checks passed.")
+	} else {
+		fmt.Fprintf(a.Out, "\nFound %d issue(s).\n", issues)
+	}
+	return nil
 }
