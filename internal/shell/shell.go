@@ -184,7 +184,7 @@ function global:jdkm {
 function global:_jdkm_autoload {
   $dir = (Get-Location).Path
   while ($dir) {
-    if ((Test-Path (Join-Path $dir '.java-version')) -or (Test-Path (Join-Path $dir '.jdkrc'))) {
+    if ((Test-Path (Join-Path $dir '.java-version')) -or (Test-Path (Join-Path $dir '.jdkrc')) -or (Test-Path (Join-Path $dir '.sdkmanrc'))) {
       $out = (& $_jdkm_bin use --eval --silent --shell ` + sh + ` | Out-String)
       if ($LASTEXITCODE -eq 0 -and $out.Trim()) {
         Invoke-Expression $out
@@ -196,9 +196,16 @@ function global:_jdkm_autoload {
     $dir = $parent
   }
 }
-$ExecutionContext.SessionState.InvokeCommand.LocationChangedAction = {
-  param($sender, $e)
-  _jdkm_autoload
+if (-not $global:_jdkm_hook_installed) {
+  $global:_jdkm_prev_location_action = $ExecutionContext.SessionState.InvokeCommand.LocationChangedAction
+  $ExecutionContext.SessionState.InvokeCommand.LocationChangedAction = {
+    param($sender, $e)
+    if ($global:_jdkm_prev_location_action) {
+      & $global:_jdkm_prev_location_action $sender $e
+    }
+    _jdkm_autoload
+  }
+  $global:_jdkm_hook_installed = $true
 }
 _jdkm_autoload
 `)
@@ -248,7 +255,7 @@ jdkm() {
 _jdkm_autoload() {
   local dir="$PWD"
   while [ -n "$dir" ]; do
-    if [ -f "$dir/.java-version" ] || [ -f "$dir/.jdkrc" ]; then
+    if [ -f "$dir/.java-version" ] || [ -f "$dir/.jdkrc" ] || [ -f "$dir/.sdkmanrc" ]; then
       local out
       out="$(command jdkm use --eval --silent --shell ` + sh + `)" || return 0
       if [ -n "$out" ]; then
@@ -273,10 +280,19 @@ _jdkm_prompt_hook() {
     _jdkm_autoload
   fi
 }
-case ";${PROMPT_COMMAND:-};" in
-  *"_jdkm_prompt_hook"*) ;;
-  *) PROMPT_COMMAND="_jdkm_prompt_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
-esac
+if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+  _jdkm_has_hook=0
+  for _jdkm_pc in "${PROMPT_COMMAND[@]}"; do
+    [ "$_jdkm_pc" = "_jdkm_prompt_hook" ] && _jdkm_has_hook=1
+  done
+  [ "$_jdkm_has_hook" -eq 0 ] && PROMPT_COMMAND+=(_jdkm_prompt_hook)
+  unset _jdkm_has_hook _jdkm_pc
+else
+  case ";${PROMPT_COMMAND:-};" in
+    *"_jdkm_prompt_hook"*) ;;
+    *) PROMPT_COMMAND="_jdkm_prompt_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+  esac
+fi
 _jdkm_autoload
 `)
 		}
@@ -318,7 +334,7 @@ end
 function _jdkm_autoload --on-variable PWD
   set -l dir $PWD
   while test -n "$dir"
-    if test -f "$dir/.java-version"; or test -f "$dir/.jdkrc"
+    if test -f "$dir/.java-version"; or test -f "$dir/.jdkrc"; or test -f "$dir/.sdkmanrc"
       set -l out (command jdkm use --eval --silent --shell fish | string collect)
       if test $status -eq 0; and test -n "$out"
         eval $out

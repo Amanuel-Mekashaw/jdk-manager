@@ -116,7 +116,21 @@ type Spec struct {
 	IsLatest       bool
 }
 
-// ParseSpec parses expressions like "21", "temurin@21.0.5", "corretto@17", "lts", "system".
+var sdkmanSuffixVendors = map[string]string{
+	"tem":     "temurin",
+	"amzn":    "corretto",
+	"zulu":    "zulu",
+	"graal":   "graalvm",
+	"graalce": "graalvm",
+	"ms":      "microsoft",
+	"librca":  "liberica",
+	"sapmchn": "sapmachine",
+	"sem":     "semeru",
+	"open":    "oracle",
+}
+
+// ParseSpec parses expressions like "21", "temurin@21.0.5", "corretto@17", "temurin-21",
+// "21.0.5-tem" (SDKMAN), "lts", "system".
 func ParseSpec(raw string, defaultVendor string) Spec {
 	trimmed := strings.TrimSpace(raw)
 	if defaultVendor == "" {
@@ -144,6 +158,26 @@ func ParseSpec(raw string, defaultVendor string) Spec {
 		} else if vRaw != "" {
 			spec.Vendor = strings.ToLower(vRaw)
 			spec.ExplicitVendor = true
+		}
+	} else if dashIdx := strings.IndexByte(trimmed, '-'); dashIdx != -1 {
+		// Support "<vendor>-<version>" (e.g., "temurin-21.0.5") or SDKMAN "<version>-<suffix>" (e.g., "21.0.5-tem").
+		left := strings.TrimSpace(trimmed[:dashIdx])
+		right := strings.TrimSpace(trimmed[dashIdx+1:])
+		if info, ok := NormalizeVendor(left); ok && right != "" {
+			spec.Vendor = info.Canonical
+			spec.ExplicitVendor = true
+			verPart = right
+		} else if lastDash := strings.LastIndexByte(trimmed, '-'); lastDash != -1 {
+			suffix := strings.ToLower(strings.TrimSpace(trimmed[lastDash+1:]))
+			if mapped, ok := sdkmanSuffixVendors[suffix]; ok {
+				spec.Vendor = mapped
+				spec.ExplicitVendor = true
+				verPart = strings.TrimSpace(trimmed[:lastDash])
+			} else if info, ok := NormalizeVendor(suffix); ok {
+				spec.Vendor = info.Canonical
+				spec.ExplicitVendor = true
+				verPart = strings.TrimSpace(trimmed[:lastDash])
+			}
 		}
 	}
 
@@ -325,17 +359,22 @@ func Matches(actual, query string) bool {
 	return false
 }
 
-// FindProjectVersionFile walks up from startDir looking for .java-version or .jdkrc.
+// FindProjectVersionFile walks up from startDir looking for .java-version, .jdkrc, or .sdkmanrc.
 func FindProjectVersionFile(startDir string) (filePath string, spec string, found bool) {
 	dir := filepath.Clean(startDir)
 	for {
-		for _, name := range []string{".java-version", ".jdkrc"} {
+		for _, name := range []string{".java-version", ".jdkrc", ".sdkmanrc"} {
 			candidate := filepath.Join(dir, name)
 			data, err := os.ReadFile(candidate)
 			if err != nil {
 				continue
 			}
-			parsed := parseVersionFileContent(string(data))
+			var parsed string
+			if name == ".sdkmanrc" {
+				parsed = parseSDKManRC(string(data))
+			} else {
+				parsed = parseVersionFileContent(string(data))
+			}
 			if parsed != "" {
 				return candidate, parsed, true
 			}
@@ -347,6 +386,23 @@ func FindProjectVersionFile(startDir string) (filePath string, spec string, foun
 		dir = parent
 	}
 	return "", "", false
+}
+
+func parseSDKManRC(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if idx := strings.IndexByte(line, '#'); idx != -1 {
+			line = strings.TrimSpace(line[:idx])
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if ok && strings.EqualFold(strings.TrimSpace(key), "java") {
+			return strings.TrimSpace(val)
+		}
+	}
+	return ""
 }
 
 func parseVersionFileContent(content string) string {
