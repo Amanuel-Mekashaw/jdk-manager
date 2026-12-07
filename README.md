@@ -49,11 +49,12 @@ scoop install ./bucket/jdkm.json
 
 ## Quick Start
 
-1. Configure `JAVA_HOME` and `PATH` for global switching:
+1. Configure `JAVA_HOME` and `PATH` for global switching (then **open a new terminal** so the updated environment takes effect):
    ```sh
    jdkm setup
    ```
-2. Install JDKs:
+   > **Note (Windows):** If you already have another JDK on `PATH` (e.g., via Scoop or a system installer), `jdkm setup` places `<jdkm>\current\bin` at the front of your User `PATH`. If a **Machine `PATH`** entry still comes first, run `jdkm doctor` to spot it or use `jdkm env` for per-shell switching.
+2. Install JDKs (or adopt existing ones):
    ```sh
    jdkm install 21
    jdkm install corretto@17
@@ -100,7 +101,25 @@ Add one of the following to your shell profile:
 With the hook loaded:
 - `jdkm use <version>` switches only the current terminal session.
 - `jdkm use --global <version>` updates the global `current` link.
-- Entering a directory with a `.java-version` or `.jdkrc` file automatically switches the active JDK for that shell.
+- Entering a directory with a `.java-version`, `.jdkrc`, or `.sdkmanrc` file automatically switches the active JDK for that shell.
+- **Important:** When using the shell hook, invoke `jdkm use <version>` (not `.\jdkm.exe use ...`) so the shell wrapper function can update `JAVA_HOME` and `PATH` in your active terminal.
+
+## Supported Version Formats & Flags
+
+- `21`, `21.0.5`, `lts`, `latest`, `system`
+- `vendor@version` (e.g., `corretto@17`, `zulu@21`, `graalvm@21`)
+- Hyphenated / SDKMAN formats (e.g., `temurin-21.0.5`, `21.0.5-tem`, `17.0.13-amzn`)
+- Useful flags:
+  - `jdkm install 21 --no-cache` — remove downloaded archive after extraction
+  - `jdkm install 21 --libc musl` — force Alpine/musl build on Linux (auto-detected by default)
+  - `jdkm vendors` — list all supported distributions and aliases
+  - `jdkm cache [dir|clear]` — inspect or clear cached archives
+
+## Troubleshooting
+
+Run `jdkm doctor` if `java --version` does not match `jdkm current`:
+- **Same terminal after `jdkm setup`**: Open a **new** terminal (existing shells keep their startup `JAVA_HOME` and `PATH`), or load the hook in the current shell (`Invoke-Expression (& jdkm env pwsh --use-on-cd | Out-String)` in PowerShell, `eval "$(jdkm env --use-on-cd)"` in bash/zsh).
+- **Shadowed by another JDK (e.g. Scoop or system installer)**: `jdkm doctor` shows which `java` binary appears first on `PATH`. Re-run `jdkm setup` and open a new terminal, or remove/reorder conflicting Machine `PATH` entries.
 
 ## `nvm` Command Mapping
 
