@@ -29,23 +29,28 @@ go build -o jdkm.exe ./cmd/jdkm
 
 ### Via Scoop (Windows)
 
-Once you publish releases to GitHub and update `YOUR_GITHUB_USER` in `bucket/jdkm.json` and `.goreleaser.yaml`:
-
 ```powershell
-scoop bucket add jdkm https://github.com/YOUR_GITHUB_USER/scoop-bucket
+scoop bucket add jdkm https://github.com/Amanuel-Mekashaw/scoop-bucket
 scoop install jdkm
 ```
 
-Or directly from a manifest file:
+Or directly from the manifest URL:
 
 ```powershell
-scoop install ./bucket/jdkm.json
+scoop install https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/main/bucket/jdkm.json
 ```
 
 ### Via Binary / Install Script
 
-- **Windows**: `scripts/install.ps1`
-- **Linux / macOS**: `scripts/install.sh`
+- **Windows (PowerShell)**:
+  ```powershell
+  irm https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/main/scripts/install.ps1 | iex
+  ```
+- **Linux / macOS**:
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/Amanuel-Mekashaw/jdk-manager/main/scripts/install.sh | sh
+  ```
+- **Manual binary**: Download the archive for your OS/architecture from [GitHub Releases](https://github.com/Amanuel-Mekashaw/jdk-manager/releases).
 
 ## Quick Start
 
