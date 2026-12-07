@@ -1,4 +1,4 @@
-jdkm
-jdkm.exe
-dist/
+/jdkm
+/jdkm.exe
+/dist/
 *.test
